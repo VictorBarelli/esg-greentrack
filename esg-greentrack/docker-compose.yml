@@ -1,0 +1,56 @@
+version: "3.9"
+
+services:
+
+  db:
+    image: postgres:15-alpine
+    container_name: esg-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-esgdb}
+      POSTGRES_USER: ${POSTGRES_USER:-esguser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-esgpass}
+    volumes:
+      - esg_db_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - esg-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-esguser} -d ${POSTGRES_DB:-esgdb}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: esg-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: staging
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-esgdb}
+      DB_USER: ${POSTGRES_USER:-esguser}
+      DB_PASS: ${POSTGRES_PASSWORD:-esgpass}
+    ports:
+      - "8080:8080"
+    networks:
+      - esg-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+
+volumes:
+  esg_db_data:
+    driver: local
+
+networks:
+  esg-network:
+    driver: bridge

@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: esg-db
+  namespace: esg
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: esg-db
+  template:
+    metadata:
+      labels:
+        app: esg-db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:15-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: esgdb_prod
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: esg-db-secret
+                  key: db-user
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: esg-db-secret
+                  key: db-pass
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "250m"
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: esg-db-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: esg-db-svc
+  namespace: esg
+spec:
+  selector:
+    app: esg-db
+  ports:
+    - port: 5432
+      targetPort: 5432
+  type: ClusterIP
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: esg-db-pvc
+  namespace: esg
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
